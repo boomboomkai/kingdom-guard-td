@@ -5,8 +5,9 @@ import { enemyKey, loadEnemies, loadImage, loadPanelArt } from '../battle/art.js
 import { playMusic, queueAudio } from '../audio.js?v=1';
 import { save } from '../save.js';
 import { Button } from '../ui/Button.js?v=1';
-import { Panel } from '../ui/Panel.js?v=1';
-import { backdrop, fit, label, radialTexture, slice } from '../ui/drawing.js';
+import { Panel } from '../ui/Panel.js?v=2';
+import { W, H, fit, label, radialTexture, slice } from '../ui/drawing.js';
+import { cover, onResize, safeArea } from '../ui/layout.js?v=1';
 
 export class WorldMap extends Phaser.Scene {
     constructor() { super('WorldMap'); }
@@ -23,39 +24,49 @@ export class WorldMap extends Phaser.Scene {
     create() {
         playMusic(this, 'bgm_worldmap');
         this.modal = null;
-        backdrop(this, 'world_map');
+        cover(this, 'world_map').setTint(0x534942);
+        const map = this.add.container(0, 0);
+        map.add(this.add.image(0, 0, 'world_map').setOrigin(0).setDisplaySize(W, H));
         radialTexture(this, 'mapNodeGlow', [[0, '#fff0a9d9'], [0.4, '#ffc75680'], [1, '#ffc75600']]);
         const plaques = [[352, 292], [948, 166], [1504, 304]];
         regions.forEach(({ name }, index) => {
             const [x, y] = plaques[index];
-            slice(this, x, y, 'plaque_title', 258, 64, 0.27);
-            label(this, x, y, name, 33);
+            map.add(slice(this, x, y, 'plaque_title', 258, 64, 0.27));
+            map.add(label(this, x, y, name, 33));
         });
         const next = levels.find(({ id }) => id <= save.unlocked && !save.levelStars[id]);
         makeNodeTextures(this);
         for (const { id, x, y, boss } of levels) {
             const open = id <= save.unlocked;
             const size = boss ? 95 : 75;
-            if (open) this.add.image(x, y, 'mapNodeGlow').setDisplaySize(size * 1.9, size * 1.65);
+            if (open) map.add(this.add.image(x, y, 'mapNodeGlow').setDisplaySize(size * 1.9, size * 1.65));
             const button = new Button(this, x, y, {
                 key: open ? (boss ? 'node_boss' : 'node_open') : 'btn_locked', width: size, height: size,
                 text: open ? String(id) : undefined, size: boss ? 39 : 33,
                 onClick: () => { if (!this.modal) this.selectLevel(id); },
             });
+            map.add(button);
             if (!open) button.disableInteractive().setAlpha(0.67).art.setTint(0xa0968a);
             const stars = save.levelStars[id] ?? 0;
             for (let i = 0; i < stars; i++) {
-                fit(this, x + (i - (stars - 1) / 2) * 23, y + size * 0.46, 'icon_star', 25);
+                map.add(fit(this, x + (i - (stars - 1) / 2) * 23, y + size * 0.46, 'icon_star', 25));
             }
             if (id === next?.id) {
                 const arrow = this.add.triangle(x, y - size * 0.61, 0, 0, 34, 0, 17, 23, 0xffdc76)
                     .setStrokeStyle(3, 0x50321a);
+                map.add(arrow);
                 this.tweens.add({ targets: arrow, y: arrow.y - 16, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
             }
         }
-        new Button(this, 134, 83, {
+        const back = new Button(this, 134, 83, {
             key: 'btn_blue_normal', width: 230, height: 96, text: '回大廳', borderScale: 0.5,
             onClick: () => { if (!this.modal) this.scene.start('Lobby'); },
+        });
+        onResize(this, width => {
+            const safe = safeArea(this);
+            const scale = Math.min(1, width / W);
+            map.setScale(scale).setPosition((width - W * scale) / 2, (H - H * scale) / 2);
+            back.setPosition(safe.left + 134, Math.max(83, safe.top + 55));
         });
     }
 

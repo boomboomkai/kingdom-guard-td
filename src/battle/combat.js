@@ -1,7 +1,7 @@
 import { ENEMIES, SOLDIER_RESPAWN, TOWERS } from '../data/balance.js';
 import { playSfx } from '../audio.js?v=1';
 import { enemyKey } from './art.js';
-import { ATTACK_EFFECTS, deathEffect } from './effects.js?v=5';
+import { ATTACK_EFFECTS, deathEffect } from './effects.js?v=6';
 import { advance, depth, distance, pathLength } from './grid.js?v=2';
 
 // Enemies and barracks soldiers are drawn this much bigger, to match the 2×2 towers.

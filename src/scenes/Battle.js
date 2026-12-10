@@ -4,14 +4,15 @@ import { LEVEL_NAMES, levels } from '../data/worldMap.js?v=2';
 import { playMusic, playSfx, playSound, queueAudio } from '../audio.js?v=1';
 import { recordVictory, save } from '../save.js';
 import { Button } from '../ui/Button.js?v=1';
-import { Panel } from '../ui/Panel.js?v=1';
-import { Phaser, W, H, fit, label } from '../ui/drawing.js';
+import { Panel } from '../ui/Panel.js?v=2';
+import { Phaser, H, fit, label } from '../ui/drawing.js';
 import { loadAnimations, registerAnimations } from '../battle/anims.js';
 import { loadEnemies, loadImage, loadPanelArt, loadTowers, towerKey } from '../battle/art.js';
-import { Combat } from '../battle/combat.js?v=7';
+import { Combat } from '../battle/combat.js?v=8';
 import { requestedGold } from '../battle/debug.js';
-import { buildDust, makeFxTextures } from '../battle/effects.js?v=5';
+import { buildDust, makeFxTextures } from '../battle/effects.js?v=6';
 import { createGrid, depth } from '../battle/grid.js?v=2';
+import { onResize, safeArea, viewW } from '../ui/layout.js?v=1';
 
 const MAP_WIDTH = 2160;
 const DRAG_THRESHOLD = 12;
@@ -89,7 +90,20 @@ export class Battle extends Phaser.Scene {
         makeFxTextures(this);
         this.tweens.timeScale = 1;
         this.add.image(0, 0, this.mapKey).setOrigin(0).setDisplaySize(MAP_WIDTH, H);
-        this.cameras.main.setBounds(0, 0, MAP_WIDTH, H).setScroll(0, 0);
+        const camera = this.cameras.main;
+        camera.setBackgroundColor('#251d20').setScroll(0, 0);
+        this.placeBar = null;
+        onResize(this, width => {
+            const extra = Math.max(0, width - MAP_WIDTH);
+            // Use equal borders when the viewport is wider than the battlefield.
+            camera.setBounds(-extra / 2, 0, MAP_WIDTH + extra, H);
+            camera.scrollX = extra ? -extra / 2 : clamp(camera.scrollX, 0, MAP_WIDTH - width);
+            this.gesture = null;
+            if (this.placeBar) this.placeBar.setPosition(width / 2, H - 78 - safeArea(this).bottom);
+            if (this.ring && this.selection) this.ring.setPosition(
+                this.ringX(this.selection, this.ringMargin), this.ringY(this.selection, this.ringMargin, this.ringOffsetY));
+            this.positionNextWave();
+        });
         const map = this.cache.json.get(this.mapKey);
         if (!map) {
             this.openBattlePanel('載入失敗', body => {
@@ -123,21 +137,33 @@ export class Battle extends Phaser.Scene {
     }
 
     createHud() {
+        const left = this.add.container(0, 0).setDepth(70);
+        const right = this.add.container(0, 0).setDepth(70);
         const counters = [['hud_lives', 119], ['hud_gold', 353], ['hud_wave', 587]];
         const values = counters.map(([key, x]) => {
-            fixed(fit(this, x, 56, key, 227, 84)).setDepth(70);
-            return fixed(label(this, x + 37, 56, '', 32)).setDepth(71);
+            const text = label(this, x + 37, 56, '', 32);
+            left.add([fit(this, x, 56, key, 227, 84), text]);
+            return text;
         });
+        fixed(left);
         [this.lifeText, this.goldText, this.waveText] = values;
         this.refreshHud();
-        fixed(label(this, W / 2, 48, LEVEL_NAMES[this.id - 1], 34)).setDepth(70);
-        fixed(new Button(this, W - 175, 57, {
+        const title = fixed(label(this, 0, 48, LEVEL_NAMES[this.id - 1], 34)).setDepth(70);
+        right.add(new Button(this, -175, 57, {
             key: 'btn_fast', width: 84, height: 84, onClick: () => this.changeSpeed(),
-        })).setDepth(70);
-        this.speedText = fixed(label(this, W - 175, 102, '1×', 25)).setDepth(71);
-        fixed(new Button(this, W - 62, 57, {
+        }));
+        this.speedText = label(this, -175, 102, '1×', 25);
+        right.add(this.speedText);
+        right.add(new Button(this, -62, 57, {
             key: 'btn_pause', width: 84, height: 84, onClick: () => this.pauseBattle(),
-        })).setDepth(70);
+        }));
+        fixed(right);
+        onResize(this, width => {
+            const safe = safeArea(this);
+            left.setPosition(safe.left, safe.top);
+            right.setPosition(width - safe.right, safe.top);
+            title.setPosition(width / 2, safe.top + (width < 1680 ? 128 : 48));
+        });
     }
 
     refreshHud() {
@@ -179,7 +205,8 @@ export class Battle extends Phaser.Scene {
                 if (!this.placing) this.closeSelection();
             }
             if (gesture.drag) {
-                this.cameras.main.scrollX = clamp(gesture.scroll - dx, 0, MAP_WIDTH - W);
+                const travel = MAP_WIDTH - viewW(this);
+                this.cameras.main.scrollX = travel > 0 ? clamp(gesture.scroll - dx, 0, travel) : travel / 2;
                 this.positionNextWave();
                 return;
             }
@@ -310,7 +337,7 @@ export class Battle extends Phaser.Scene {
         this.previewType = type;
         this.hover = tile;
         const data = TOWERS[type];
-        const bar = this.add.container(W / 2, H - 78).setDepth(74);
+        const bar = this.add.container(viewW(this) / 2, H - 78 - safeArea(this).bottom).setDepth(74);
         bar.add(this.add.graphics().fillStyle(0x2b1a0e, 0.88).fillRoundedRect(-380, -52, 760, 104, 26)
             .lineStyle(4, 0xe2b45a, 1).strokeRoundedRect(-380, -52, 760, 104, 26));
         bar.add(fit(this, -318, -4, towerKey(type, 1), 70, 78));
@@ -325,9 +352,21 @@ export class Battle extends Phaser.Scene {
         this.refreshGrid();
     }
 
+    ringX(tile, margin) {
+        const safe = safeArea(this);
+        return clamp(tile.x - this.cameras.main.scrollX, safe.left + margin, viewW(this) - safe.right - margin);
+    }
+
+    ringY(tile, margin, offsetY) {
+        const safe = safeArea(this);
+        return clamp(tile.y + offsetY, safe.top + margin + 105, H - safe.bottom - margin);
+    }
+
     makeRing(tile, margin, offsetY = 0) {
-        const x = clamp(tile.x - this.cameras.main.scrollX, margin, W - margin);
-        const y = clamp(tile.y + offsetY, margin + 105, H - margin);
+        this.ringMargin = margin;
+        this.ringOffsetY = offsetY;
+        const x = this.ringX(tile, margin);
+        const y = this.ringY(tile, margin, offsetY);
         this.ring = this.add.container(x, y).setDepth(74);
         return this.ring;
     }
@@ -509,8 +548,10 @@ export class Battle extends Phaser.Scene {
     positionNextWave() {
         if (!this.nextButton) return;
         const entrance = this.grid.paths[this.waves[this.waveIndex].entrance][0];
-        this.nextButton.setPosition(clamp(entrance.x - this.cameras.main.scrollX, 83, W - 83),
-            clamp(entrance.y, 168, H - 103));
+        const width = viewW(this);
+        const safe = safeArea(this);
+        this.nextButton.setPosition(clamp(entrance.x - this.cameras.main.scrollX, safe.left + 83, width - safe.right - 83),
+            clamp(entrance.y, safe.top + (width < 1680 ? 200 : 168), H - safe.bottom - 103));
     }
 
     updateNextCaption() {
@@ -606,6 +647,7 @@ export class Battle extends Phaser.Scene {
         this.gesture = null;
         this.closeSelection();
         this.nextButton?.destroy();
+        this.nextButton = null;
         const stars = won ? (this.lives === CASTLE_LIVES ? 3 : this.lives >= 10 ? 2 : 1) : 0;
         if (won && !this.debug) recordVictory(this.id, stars);
         for (const unit of this.combat.enemies) unit.sprite.anims.pause();

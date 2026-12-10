@@ -4,6 +4,7 @@
 // Approved as a preview (previews/studio_logo.html) on 2026-12-09.
 import { playSfx, unlockAudio } from '../audio.js?v=1';
 import { Phaser, W } from '../ui/drawing.js';
+import { onResize } from '../ui/layout.js?v=1';
 
 function makeTextures(scene) {
     const radial = (key, stops) => {
@@ -27,6 +28,7 @@ function makeTextures(scene) {
 export function studioSplash(scene, onDone) {
     makeTextures(scene);
     const cam = scene.cameras.main;
+    onResize(scene, width => { cam.scrollX = (W - width) / 2; });
     const play = (key, gain = 1) => playSfx(scene, key, { gain });
 
     const ground = 700;

@@ -1,6 +1,7 @@
-import { Phaser, W, H, backdrop, label, fit, slice, radialTexture } from '../ui/drawing.js';
-import { studioSplash } from './studioSplash.js?v=3';
+import { Phaser, W, H, label, fit, slice } from '../ui/drawing.js';
+import { studioSplash } from './studioSplash.js?v=4';
 import { queueAudio, queueSfx } from '../audio.js?v=1';
+import { cover, onResize, safeArea } from '../ui/layout.js?v=1';
 
 const openingAssets = new Set([
     'logo_emblem', 'btn_play', 'side_heroes', 'side_tech', 'side_bestiary', 'side_summon',
@@ -42,17 +43,22 @@ export class Loading extends Phaser.Scene {
     constructor() { super('Loading'); }
 
     preload() {
-        backdrop(this, 'loading_bg');
+        cover(this, 'loading_bg');
         // Darken the lower third so the bar and tips stay readable over the battle art.
         const shade = this.add.graphics();
-        shade.fillGradientStyle(0x0d0806, 0x0d0806, 0x0d0806, 0x0d0806, 0, 0, 0.88, 0.88);
-        shade.fillRect(0, H * 0.55, W, H * 0.45);
+        onResize(this, width => {
+            shade.clear();
+            shade.fillGradientStyle(0x0d0806, 0x0d0806, 0x0d0806, 0x0d0806, 0, 0, 0.88, 0.88);
+            shade.fillRect(0, H * 0.55, width, H * 0.45);
+        });
+        const center = this.add.container(0, 0);
+        this.loadingContent = center;
 
         // Wooden frame (D3). Its dark inner slot is 79% of the frame width and 37% of its height.
         const barY = 905;
-        const frame = fit(this, W / 2, barY, 'loading_frame', 1180, 400);
+        const frame = fit(this, 0, barY, 'loading_frame', 1180, 400);
         const slotWidth = frame.displayWidth * 0.793;
-        const slotLeft = W / 2 - slotWidth / 2;
+        const slotLeft = -slotWidth / 2;
         // Glowing fill (D3) as a nine-slice: the round left cap and the sparking tip keep their
         // shape while the middle stretches, so the tip rides the front of the progress.
         const fillScale = (frame.displayHeight * 0.368 * 0.86) / (224 * 0.64);
@@ -61,9 +67,11 @@ export class Loading extends Phaser.Scene {
         const minWidth = capLeft + capRight;
         const fill = this.add.nineslice(slotLeft - 6, barY, 'loading_fill', null, minWidth, 224, capLeft, capRight, 0, 0)
             .setOrigin(0, 0.5).setScale(fillScale).setAlpha(0);
-        const progress = label(this, W / 2, 812, '0%', 44);
+        const progress = label(this, 0, 812, '0%', 44);
         let index = 0;
-        const tip = label(this, W / 2, 1010, tips[index], 34, { regular: true });
+        const tip = label(this, 0, 1010, tips[index], 34, { regular: true });
+        center.add([frame, fill, progress, tip]);
+        onResize(this, width => center.setPosition(width / 2, -safeArea(this).bottom));
         this.time.addEvent({
             delay: 2400, loop: true, callback: () => {
                 index = (index + 1) % tips.length;
@@ -104,7 +112,7 @@ export class Loading extends Phaser.Scene {
 
     create() {
         if (this.failed.length) {
-            label(this, W / 2, H / 2, '素材載入失敗，點擊畫面重試', 48);
+            this.loadingContent.add(label(this, 0, H / 2, '素材載入失敗，點擊畫面重試', 48));
             this.input.once('pointerup', () => this.scene.restart());
             return;
         }
@@ -121,11 +129,18 @@ export class Rotate extends Phaser.Scene {
         for (const event of ['pointerdown', 'pointerup']) {
             shield.on(event, (_p, _x, _y, data) => data.stopPropagation());
         }
-        backdrop(this, 'menu_bg_soft').setAlpha(0.33);
-        slice(this, W / 2, H / 2, 'panel_frame', 1490, 830, 0.6);
-        slice(this, W / 2, 790, 'plaque_title', 1370, 181, 0.52);
-        label(this, W / 2, 790, '請將手機轉成橫向', 110);
-        const phone = this.add.graphics({ x: W / 2, y: 453 });
+        cover(this, 'menu_bg_soft').setAlpha(0.33);
+        const panel = this.add.container(0, 0);
+        panel.add(slice(this, 0, H / 2, 'panel_frame', 1490, 830, 0.6));
+        panel.add(slice(this, 0, 790, 'plaque_title', 1370, 181, 0.52));
+        panel.add(label(this, 0, 790, '請將手機轉成橫向', 110));
+        const phone = this.add.graphics({ y: 453 });
+        panel.add(phone);
+        onResize(this, width => {
+            shield.setX(width / 2).setSize(width, H);
+            shield.input.hitArea.setSize(width, H);
+            panel.setX(width / 2).setScale(Math.min(1, width / 1530), 1);
+        });
         phone.fillStyle(0x3a211b).fillRoundedRect(-92, -157, 184, 314, 27);
         phone.lineStyle(9, 0xb47e37).strokeRoundedRect(-92, -157, 184, 314, 27);
         phone.fillStyle(0x293f55).fillRoundedRect(-75, -114, 150, 221, 11);

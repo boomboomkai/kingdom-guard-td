@@ -1,7 +1,8 @@
 import { playSound, updateMusicVolume } from '../audio.js?v=1';
 import { persist, save } from '../save.js';
 import { Button } from './Button.js?v=1';
-import { Phaser, W, H, backdrop, fit, label, slice } from './drawing.js';
+import { Phaser, H, fit, label, slice } from './drawing.js';
+import { cover, onResize } from './layout.js?v=1';
 
 const WIDTH = 1080;
 const HEIGHT = 720;
@@ -11,11 +12,16 @@ export class Panel {
     constructor(scene, title, fill) {
         this.scene = scene;
         const layer = scene.add.container(0, 0).setDepth(80);
-        const haze = backdrop(scene, 'menu_bg_soft').setAlpha(0.23);
-        const dim = scene.add.rectangle(W / 2, H / 2, W, H, 0x100b0a, 0.72).setInteractive();
+        const haze = cover(scene, 'menu_bg_soft').setAlpha(0.23);
+        const dim = scene.add.rectangle(0, H / 2, 1, H, 0x100b0a, 0.72).setInteractive();
         dim.on('pointerdown', (_p, _x, _y, event) => event.stopPropagation());
-        this.body = scene.add.container(W / 2, H / 2 + 8).setScale(0.8).setAlpha(0);
+        this.body = scene.add.container(0, H / 2 + 8).setScale(0.8).setAlpha(0);
         this.layer = layer.add([haze, dim, this.body]).setAlpha(0);
+        onResize(scene, width => {
+            dim.setPosition(width / 2, H / 2).setSize(width, H);
+            dim.input.hitArea.setSize(width, H);
+            this.body.x = width / 2;
+        }, layer);
         this.body.add(slice(scene, 0, 0, 'panel_frame', WIDTH, HEIGHT, PANEL_SCALE));
         this.body.add(slice(scene, 0, -HEIGHT / 2 + 25, 'plaque_title', 550, 112, 0.37));
         this.body.add(label(scene, 0, -HEIGHT / 2 + 25, title, 51));

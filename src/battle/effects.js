@@ -1,5 +1,6 @@
 import { playSfx } from '../audio.js?v=1';
 import { fit } from '../ui/drawing.js';
+import { safeArea } from '../ui/layout.js?v=1';
 import * as FX from './fx.js?v=2';
 
 export const makeFxTextures = (scene) => FX.makeFxTextures(scene, 1.6);
@@ -70,8 +71,9 @@ export function deathEffect(scene, sprite, x, y) {
     });
     const coin = fit(scene, x - scene.cameras.main.scrollX, y, 'icon_coins', 31)
         .setScrollFactor(0).setDepth(68);
+    const safe = safeArea(scene);
     scene.tweens.add({
-        targets: coin, x: 293, y: 55, scale: 0.05, duration: 500, ease: 'Cubic.In',
+        targets: coin, x: safe.left + 293, y: safe.top + 55, scale: 0.05, duration: 500, ease: 'Cubic.In',
         onComplete: () => coin.destroy(),
     });
 }
