@@ -192,12 +192,65 @@ export class Battle extends Phaser.Scene {
         this.gesture = null;
         if (over.length) return;
         this.gesture = { id: pointer.id, x: pointer.x, y: pointer.y, scroll: this.cameras.main.scrollX };
+        if (this.placing) {
+            this.gesture.place = true;
+            this.movePlacement(pointer);
+        }
+    }
+
+    // Placement: the ghost tower follows the finger (or mouse while pressed); near the screen
+    // edges the camera scrolls along. Releasing shows the ✓ / ✗ buttons above the spot.
+    movePlacement(pointer) {
+        const width = viewW(this), travel = MAP_WIDTH - width, edge = 150;
+        if (travel > 0) {
+            const cam = this.cameras.main;
+            if (pointer.x < edge) cam.scrollX = clamp(cam.scrollX - (edge - pointer.x) * 0.25, 0, travel);
+            else if (pointer.x > width - edge) cam.scrollX = clamp(cam.scrollX + (pointer.x - width + edge) * 0.25, 0, travel);
+            this.positionNextWave();
+        }
+        this.hover = this.pointerTile(pointer);
+        this.confirmUi?.setVisible(false);
+        this.refreshGrid();
+    }
+
+    showConfirm() {
+        this.confirmUi?.destroy();
+        this.confirmUi = null;
+        const tile = this.hover;
+        if (!this.placing || !tile) return;
+        const cell = this.grid.cell, cost = TOWERS[this.placing].tiers[0].cost;
+        const ok = tile.open && !tile.cells.some(key => this.occupied.has(key)) && this.gold >= cost;
+        const above = tile.y - cell * 2.6 > safeArea(this).top + 120;
+        const ui = this.add.container(tile.x, tile.y + (above ? -cell * 2.6 : cell * 1.9)).setDepth(74);
+        const make = (x, key, draw, onClick, enabled = true) => {
+            const button = new Button(this, x, 0, { key, width: 96, height: 96, text: '', borderScale: 0.4, onClick });
+            const g = this.add.graphics().lineStyle(13, 0x2b1a0e, 0.55);
+            draw(g, 3); g.lineStyle(10, 0xffffff, 1); draw(g, 0);
+            button.add(g);
+            if (!enabled) button.setAlpha(0.45);
+            ui.add(button);
+        };
+        make(-62, 'btn_green_normal', (g, o) => g.beginPath().moveTo(-22, 2 + o).lineTo(-6, 18 + o).lineTo(24, -16 + o).strokePath(),
+            () => {
+                const spot = this.hover;
+                if (spot?.open && !spot.cells.some(key => this.occupied.has(key))) this.build(spot, this.placing);
+                else if (spot) this.flashInvalid(spot);
+            }, ok);
+        make(62, 'btn_red_normal', (g, o) => g.beginPath().moveTo(-18, -18 + o).lineTo(18, 18 + o)
+            .moveTo(18, -18 + o).lineTo(-18, 18 + o).strokePath(), () => this.closeSelection());
+        ui.setScale(0.7);
+        this.tweens.add({ targets: ui, scale: 1, duration: 160, ease: 'Back.Out' });
+        this.confirmUi = ui;
     }
 
     pointerMove(pointer) {
         if (this.modal || this.finished) return;
         const gesture = this.gesture;
         if (gesture && gesture.id !== pointer.id) return;
+        if (gesture?.place) {
+            this.movePlacement(pointer);
+            return;
+        }
         if (gesture) {
             const dx = pointer.x - gesture.x;
             if (!gesture.drag && Math.hypot(dx, pointer.y - gesture.y) > DRAG_THRESHOLD) {
@@ -211,7 +264,7 @@ export class Battle extends Phaser.Scene {
                 return;
             }
         }
-        if (this.previewType) {
+        if (this.previewType && !this.placing) {
             this.hover = this.pointerTile(pointer);
             this.refreshGrid();
         }
@@ -249,16 +302,15 @@ export class Battle extends Phaser.Scene {
         const gesture = this.gesture;
         if (gesture?.id !== pointer.id) return;
         this.gesture = null;
+        if (gesture.place) {
+            if (!this.modal && !this.finished) this.showConfirm();
+            return;
+        }
         if (gesture.drag || this.modal || this.finished
             || Math.hypot(pointer.x - gesture.x, pointer.y - gesture.y) > DRAG_THRESHOLD) return;
         const tile = this.pointerTile(pointer);
         const under = this.grid.at(pointer.x + this.cameras.main.scrollX, pointer.y);
         const tower = under.valid && this.occupied.get(under.key);
-        if (this.placing) {
-            if (tile.open && !tower) this.build(tile, this.placing);
-            else this.flashInvalid(tower || tile);
-            return;
-        }
         if (tower || tile.open) {
             playSound('open', this);
             if (tower) this.showTower(tower);
@@ -283,6 +335,8 @@ export class Battle extends Phaser.Scene {
         this.placing = null;
         this.placeBar?.destroy();
         this.placeBar = null;
+        this.confirmUi?.destroy();
+        this.confirmUi = null;
         this.selection = null;
         this.previewType = null;
         this.hover = null;
@@ -341,7 +395,7 @@ export class Battle extends Phaser.Scene {
         bar.add(this.add.graphics().fillStyle(0x2b1a0e, 0.88).fillRoundedRect(-380, -52, 760, 104, 26)
             .lineStyle(4, 0xe2b45a, 1).strokeRoundedRect(-380, -52, 760, 104, 26));
         bar.add(fit(this, -318, -4, towerKey(type, 1), 70, 78));
-        bar.add(label(this, -40, 0, '點選綠色格子建造' + data.name + '（' + data.tiers[0].cost + ' 金）', 30));
+        bar.add(label(this, -40, 0, '拖動選位置，按 ✓ 建造' + data.name + '（' + data.tiers[0].cost + ' 金）', 30));
         bar.add(new Button(this, 300, 0, {
             key: 'btn_red_normal', width: 150, height: 76, text: '取消', size: 32, borderScale: 0.4,
             onClick: () => this.closeSelection(),
@@ -350,6 +404,7 @@ export class Battle extends Phaser.Scene {
         this.tweens.add({ targets: bar, scale: 1, alpha: 1, duration: 180, ease: 'Back.Out' });
         this.placeBar = fixed(bar);
         this.refreshGrid();
+        this.showConfirm();
     }
 
     ringX(tile, margin) {
