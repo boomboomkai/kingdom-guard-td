@@ -5,6 +5,17 @@ export const ANIMATIONS = [
     ['goblin', 'walk', 16, 12],
     ['wolfrider', 'walk', 16, 19],
     ['orc', 'walk', 16, 16],
+    ['skeleton', 'walk', 16, 12],
+    ['icewolf', 'walk', 16, 18],
+    ['yeti', 'walk', 24, 10],
+    ['darkknight', 'walk', 20, 12],
+    ['bat', 'walk', 16, 15],
+    ['wraith', 'walk', 16, 8],
+    ['boss_troll', 'walk', 16, 10],
+    ['boss_frostgiant', 'walk', 16, 10],
+    ['boss_demon', 'walk', 16, 12],
+    ['soldier', 'walk', 16, 12],
+    ['soldier', 'attack', 16, 12],
 ];
 
 const keys = (type, action, count) =>
@@ -12,7 +23,7 @@ const keys = (type, action, count) =>
 
 export function loadAnimations(scene) {
     for (const [type, action, count] of ANIMATIONS) {
-        for (const key of keys(type, action, count)) loadImage(scene, key, 'anim');
+        for (const key of keys(type, action, count)) loadImage(scene, key, 'anim', 'webp');
     }
 }
 

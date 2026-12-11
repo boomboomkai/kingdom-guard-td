@@ -1,4 +1,4 @@
-import { ENEMIES, SOLDIER_RESPAWN, TOWERS } from '../data/balance.js';
+﻿import { ENEMIES, SOLDIER_RESPAWN, TOWERS } from '../data/balance.js';
 import { playSfx } from '../audio.js?v=1';
 import { enemyKey } from './art.js';
 import { ATTACK_EFFECTS, deathEffect } from './effects.js?v=6';
@@ -6,6 +6,17 @@ import { advance, depth, distance, pathLength } from './grid.js?v=2';
 
 // Enemies and barracks soldiers are drawn this much bigger, to match the 2×2 towers.
 const UNIT_SCALE = 1.5;
+// Per-enemy size tweak on top of the default width (1 = unchanged).
+const ENEMY_SIZE = { goblin: 0.45 };
+// Soldier frames are cropped differently, so each texture is sized by the soldier's body height
+// (pixels from helmet to boots) and anchored with its own origin.
+const SOLDIER_LOOK = {
+    // body = share of the frame height taken by the soldier's body
+    soldier_idle: { body: 388 / 392, origin: [0.5, 0.83] },
+    soldier_walk: { body: 512 / 540, origin: [0.5, 0.816] },
+    soldier_attack: { body: 411 / 536, origin: [0.54, 0.865] },
+};
+const SOLDIER_WALK_SPEED = 2.2; // cells per second
 const LARGE_ENEMIES = new Set(['orc', 'yeti', 'darkknight']);
 
 export class Combat {
@@ -18,7 +29,7 @@ export class Combat {
         const { scene } = this;
         const stats = ENEMIES[type];
         const path = scene.grid.paths[entrance];
-        const width = scene.grid.cell * (stats.boss ? 1.6 : 0.84) * UNIT_SCALE;
+        const width = scene.grid.cell * (stats.boss ? 1.6 : 0.84) * UNIT_SCALE * (ENEMY_SIZE[type] ?? 1);
         const sprite = scene.add.sprite(path[0].x, path[0].y, enemyKey(type)).setOrigin(0.5, 0.86);
         const unit = {
             ...path[0], type, stats, path, width, sprite, point: 1, hp: stats.hp, active: true,
@@ -108,10 +119,45 @@ export class Combat {
         tower.soldiers = [-1, 0, 1].map(offset => {
             const x = anchor.x + (offset * anchor.dx - anchor.dy * 0.20) * cell * 0.43 * UNIT_SCALE;
             const y = anchor.y + (offset * anchor.dy + anchor.dx * 0.20) * cell * 0.43 * UNIT_SCALE;
-            const sprite = scene.add.sprite(x, y, 'soldier_idle').setOrigin(0.5, 0.83);
-            sprite.setDepth(depth(y)).setScale(cell * 0.60 * UNIT_SCALE / sprite.width);
-            return { x, y, sprite, hp, readyAt: 0, respawnAt: 0, target: null };
+            const sprite = scene.add.sprite(x, y, 'soldier_idle');
+            const soldier = { x, y, sprite, hp, readyAt: 0, respawnAt: 0, target: null, walk: null };
+            this.walkOut(tower, soldier);
+            this.drawSoldier(soldier);
+            return soldier;
         });
+    }
+
+    // March from the barracks door to the soldier's post.
+    walkOut(tower, soldier) {
+        const from = { x: tower.x, y: tower.y + this.scene.grid.cell * 0.3 };
+        const time = distance(from, soldier) / (SOLDIER_WALK_SPEED * this.scene.grid.cell);
+        soldier.walk = time > 0.05 ? { from, start: this.scene.now, time } : null;
+    }
+
+    drawSoldier(soldier) {
+        const { scene } = this;
+        const { sprite, walk, target } = soldier;
+        let x = soldier.x, y = soldier.y, look = target ? 'soldier_attack' : 'soldier_idle';
+        if (walk) {
+            const t = Math.min(1, (scene.now - walk.start) / walk.time);
+            x = walk.from.x + (soldier.x - walk.from.x) * t;
+            y = walk.from.y + (soldier.y - walk.from.y) * t;
+            look = 'soldier_walk';
+            sprite.setFlipX(soldier.x < walk.from.x);
+            if (t >= 1) soldier.walk = null;
+        }
+        const anim = scene.anims.exists(look) && look !== 'soldier_idle';
+        if (anim) sprite.play(look, true);
+        else {
+            sprite.anims.stop();
+            sprite.setTexture(look === 'soldier_walk' ? 'soldier_idle' : look);
+        }
+        const key = anim ? look : sprite.texture.key;
+        const info = SOLDIER_LOOK[key] || SOLDIER_LOOK.soldier_idle;
+        const bodyHeight = scene.grid.cell * 0.60 * UNIT_SCALE * 388 / 290; // idle art: 290 wide, body 388 tall
+        sprite.setOrigin(...info.origin).setScale(bodyHeight / (info.body * sprite.frame.height))
+            .setPosition(x, y).setDepth(depth(y));
+        sprite.anims.timeScale = scene.speed;
     }
 
     releaseSoldier(soldier) {
@@ -126,7 +172,7 @@ export class Combat {
             if (unit.poisonUntil > scene.now) this.damage(unit, unit.dot * dt, true);
             if (!unit.active) continue;
             if (!unit.stats.flying && !unit.blocker) {
-                const soldier = soldiers.find(item => item.hp > 0 && !item.target
+                const soldier = soldiers.find(item => item.hp > 0 && !item.target && !item.walk
                     && distance(item, unit) <= scene.grid.cell * 0.56 * UNIT_SCALE);
                 if (soldier) {
                     unit.blocker = soldier;
@@ -168,10 +214,10 @@ export class Combat {
                 if (soldier.hp <= 0 && now >= soldier.respawnAt) {
                     soldier.hp = stats.soldierHp;
                     soldier.sprite.setVisible(true);
+                    this.walkOut(tower, soldier);
                 }
                 const target = soldier.target;
-                soldier.sprite.setTexture(target ? 'soldier_attack' : 'soldier_idle');
-                soldier.sprite.setScale(grid.cell * 0.60 * UNIT_SCALE / soldier.sprite.width);
+                if (soldier.hp > 0) this.drawSoldier(soldier);
                 if (!target || now < soldier.readyAt) continue;
                 soldier.readyAt = now + interval;
                 soldier.sprite.setFlipX(target.x < soldier.x);
