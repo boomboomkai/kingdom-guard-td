@@ -377,9 +377,16 @@ export class Battle extends Phaser.Scene {
             const big = this.grid.cell * SLOT - 6;
             this.gridArt.fillStyle(0x90ff67, 0.3).fillRect(hover.x - big / 2, hover.y - big / 2, big, big)
                 .lineStyle(5, 0xb6ff8f, 1).strokeRect(hover.x - big / 2, hover.y - big / 2, big, big);
-            this.ghost.setTexture(towerKey(this.previewType, 1));
+            this.ghost.setTexture(towerKey(this.previewType, 1)).clearTint().setAlpha(0.53);
             this.sizeTower(this.ghost, hover).setVisible(true);
             this.drawRange(hover, TOWERS[this.previewType].tiers[0].range);
+        } else if (hover && this.placing) {
+            // Blocked spot: the same ghost, tinted red, over a red square.
+            const big = this.grid.cell * SLOT - 6;
+            this.gridArt.fillStyle(0xff4a3d, 0.28).fillRect(hover.x - big / 2, hover.y - big / 2, big, big)
+                .lineStyle(5, 0xff6b5e, 1).strokeRect(hover.x - big / 2, hover.y - big / 2, big, big);
+            this.ghost.setTexture(towerKey(this.previewType, 1)).setTint(0xff4a3d).setAlpha(0.55);
+            this.sizeTower(this.ghost, hover).setVisible(true);
         }
     }
 
