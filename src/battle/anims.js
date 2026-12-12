@@ -1,6 +1,6 @@
 ﻿import { loadImage } from './art.js';
 
-// [character, action, frame count, frames per second], numbered from zero.
+// [character, action, frame count, frames per second, optional origin], numbered from zero.
 export const ANIMATIONS = [
     ['goblin', 'walk', 16, 12],
     ['wolfrider', 'walk', 16, 19],
@@ -28,10 +28,17 @@ export function loadAnimations(scene) {
 }
 
 export function registerAnimations(scene) {
-    for (const [type, action, count, frameRate] of ANIMATIONS) {
+    for (const [type, action, count, frameRate, origin] of ANIMATIONS) {
         const frames = keys(type, action, count).filter(key => scene.textures.exists(key));
         const key = type + '_' + action;
         if (frames.length && !scene.anims.exists(key)) {
+            if (origin) {
+                for (const texture of frames) {
+                    const frame = scene.textures.getFrame(texture);
+                    frame.customPivot = true;
+                    [frame.pivotX, frame.pivotY] = origin;
+                }
+            }
             scene.anims.create({ key, frames: frames.map(key => ({ key })), frameRate, repeat: -1 });
         }
     }

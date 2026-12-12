@@ -6,9 +6,9 @@ import { recordVictory, save } from '../save.js';
 import { Button } from '../ui/Button.js?v=1';
 import { Panel } from '../ui/Panel.js?v=2';
 import { Phaser, H, fit, label } from '../ui/drawing.js';
-import { loadAnimations, registerAnimations } from '../battle/anims.js?v=3';
+import { loadAnimations, registerAnimations } from '../battle/anims.js?v=4';
 import { loadEnemies, loadImage, loadPanelArt, loadTowers, towerKey } from '../battle/art.js';
-import { Combat } from '../battle/combat.js?v=10';
+import { Combat } from '../battle/combat.js?v=11';
 import { requestedGold } from '../battle/debug.js';
 import { buildDust, makeFxTextures } from '../battle/effects.js?v=6';
 import { createGrid, depth } from '../battle/grid.js?v=2';
@@ -101,7 +101,7 @@ export class Battle extends Phaser.Scene {
             this.gesture = null;
             if (this.placeBar) this.placeBar.setPosition(width / 2, H - 78 - safeArea(this).bottom);
             if (this.ring && this.selection) this.ring.setPosition(
-                this.ringX(this.selection, this.ringMargin), this.ringY(this.selection, this.ringMargin, this.ringOffsetY));
+                this.ringX(this.selection, this.ringMargin, this.ringOffsetX), this.ringY(this.selection, this.ringMargin, this.ringOffsetY));
             this.positionNextWave();
         });
         const map = this.cache.json.get(this.mapKey);
@@ -414,9 +414,9 @@ export class Battle extends Phaser.Scene {
         this.showConfirm();
     }
 
-    ringX(tile, margin) {
+    ringX(tile, margin, offsetX = 0) {
         const safe = safeArea(this);
-        return clamp(tile.x - this.cameras.main.scrollX, safe.left + margin, viewW(this) - safe.right - margin);
+        return clamp(tile.x + offsetX - this.cameras.main.scrollX, safe.left + margin, viewW(this) - safe.right - margin);
     }
 
     ringY(tile, margin, offsetY) {
@@ -424,10 +424,11 @@ export class Battle extends Phaser.Scene {
         return clamp(tile.y + offsetY, safe.top + margin + 105, H - safe.bottom - margin);
     }
 
-    makeRing(tile, margin, offsetY = 0) {
+    makeRing(tile, margin, offsetY = 0, offsetX = 0) {
         this.ringMargin = margin;
         this.ringOffsetY = offsetY;
-        const x = this.ringX(tile, margin);
+        this.ringOffsetX = offsetX;
+        const x = this.ringX(tile, margin, offsetX);
         const y = this.ringY(tile, margin, offsetY);
         this.ring = this.add.container(x, y).setDepth(74);
         return this.ring;
@@ -536,8 +537,19 @@ export class Battle extends Phaser.Scene {
         const stats = TOWERS[tower.type];
         this.drawRange(tower, stats.tiers[tower.level - 1].range);
         // The upgrade/sell bar sits clear of the (2×2) tower: above it, or below when too close to the top.
-        const above = tower.y - this.grid.cell * 2.7 >= 265; // makeRing keeps y >= margin + 105
-        const ring = this.makeRing(tower, 160, above ? -this.grid.cell * 2.7 : this.grid.cell * 1.6);
+        // When the bar below would cover the next-wave button, it goes beside the tower instead.
+        const cell = this.grid.cell, up = -cell * 2.7, down = cell * 1.6;
+        let offsetY = up, offsetX = 0;
+        if (tower.y + up < 265) { // makeRing keeps y >= margin + 105
+            offsetY = down;
+            if (this.hitsNextWave(this.ringX(tower, 160), this.ringY(tower, 160, down))) {
+                const side = cell * 1.2 + 140;
+                const right = tower.x - this.cameras.main.scrollX + side + 160 <= viewW(this) - safeArea(this).right;
+                offsetX = right ? side : -side;
+                offsetY = -cell * 0.6;
+            }
+        }
+        const ring = this.makeRing(tower, 160, offsetY, offsetX);
         ring.add(label(this, 0, -69, stats.name + '　' + (tower.level === 3 ? '滿級' : '第 ' + tower.level + ' 級'), 27));
         const next = stats.tiers[tower.level];
         if (next) {
@@ -551,6 +563,13 @@ export class Battle extends Phaser.Scene {
         const refund = Math.floor(tower.spent * SELL_RATE);
         this.towerAction(next ? 73 : 0, 'btn_sell', '賣出 ' + refund, () => this.sell(tower, refund));
         fixed(ring);
+    }
+
+    // Would the upgrade/sell bar centred at (x, y) (screen space) cover the next-wave button?
+    hitsNextWave(x, y) {
+        const next = this.nextButton;
+        if (!next?.visible) return false;
+        return Math.abs(x - next.x) < 135 + 60 && y - 95 < next.y + 85 && y + 95 > next.y - 55;
     }
 
     towerAction(x, key, text, onClick) {

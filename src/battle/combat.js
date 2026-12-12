@@ -53,7 +53,17 @@ export class Combat {
             sprite.anims.stop();
             sprite.setTexture(enemyKey(unit.type));
         }
-        sprite.setScale(unit.width / sprite.width)
+        // The wider attack crop includes the weapon arc. Use the walk sprite's
+        // pixel scale and align the attack's ready stance to the walk origin.
+        const walkFrame = blocked && sprite.anims.isPlaying
+            ? scene.anims.get(unit.type + '_walk')?.frames[0]?.frame
+            : null;
+        const { customPivot, pivotX, pivotY } = sprite.frame;
+        if (sprite.originX !== (customPivot ? pivotX : 0.5)
+            || sprite.originY !== (customPivot ? pivotY : 0.86)) {
+            sprite.setOrigin(customPivot ? pivotX : 0.5, customPivot ? pivotY : 0.86);
+        }
+        sprite.setScale(unit.width / (walkFrame?.width ?? sprite.width))
             .setPosition(unit.x, unit.y - (stats.flying ? scene.grid.cell * 0.55 : 0)
                 + (sprite.anims.isPlaying ? 0 : Math.sin(scene.now * (blocked ? 13 : 9) + unit.x / 20) * 3))
             .setDepth(depth(unit.y)).setFlipX(!!unit.left);
