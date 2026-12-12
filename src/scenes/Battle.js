@@ -15,6 +15,49 @@ import { createGrid, depth } from '../battle/grid.js?v=2';
 import { onResize, safeArea, viewW } from '../ui/layout.js?v=1';
 
 const MAP_WIDTH = 2160;
+const FRAME_LIP = 22;   // how far the side frame overlaps the battlefield edge
+
+// Placeholder wooden side frame drawn in code (planks, brass rim, rivets);
+// swap for a Gemini-made `frame_side.png` when it arrives.
+function makeSideFrame(scene) {
+    const w = 300, tex = scene.textures.createCanvas('side_frame', w, H), ctx = tex.getContext();
+    const planks = ['#4a2e1b', '#56361f', '#3f2717'];
+    for (let x = 0, i = 0; x < w; x += 46, i++) {
+        ctx.fillStyle = planks[i % planks.length];
+        ctx.fillRect(x, 0, 46, H);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fillRect(x, 0, 3, H);
+        for (let g = 0; g < 9; g++) {          // wood grain
+            ctx.strokeStyle = `rgba(${g % 2 ? '255,220,170' : '0,0,0'},0.07)`;
+            ctx.beginPath();
+            const gx = x + 6 + ((g * 17 + i * 7) % 36);
+            ctx.moveTo(gx, 0);
+            for (let y = 0; y <= H; y += 60) ctx.lineTo(gx + Math.sin(y / 90 + g + i) * 3, y);
+            ctx.stroke();
+        }
+    }
+    const rim = ctx.createLinearGradient(w - 34, 0, w, 0);   // brass rim on the inner edge
+    rim.addColorStop(0, '#6b4513');
+    rim.addColorStop(0.35, '#e2b04a');
+    rim.addColorStop(0.6, '#f6d27a');
+    rim.addColorStop(1, '#8a5a1a');
+    ctx.fillStyle = rim;
+    ctx.fillRect(w - 34, 0, 34, H);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(w - 40, 0, 6, H);
+    for (let y = 40; y < H; y += 120) {        // rivets
+        ctx.fillStyle = '#5a3a12';
+        ctx.beginPath(); ctx.arc(w - 17, y, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffe29a';
+        ctx.beginPath(); ctx.arc(w - 19, y - 2, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    const shade = ctx.createLinearGradient(0, 0, w, 0);       // darker toward the screen edge
+    shade.addColorStop(0, 'rgba(0,0,0,0.45)');
+    shade.addColorStop(0.7, 'rgba(0,0,0,0)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, w - 34, H);
+    tex.refresh();
+}
 const DRAG_THRESHOLD = 12;
 const clamp = Phaser.Math.Clamp;
 function fixed(item) {
@@ -90,6 +133,13 @@ export class Battle extends Phaser.Scene {
         makeFxTextures(this);
         this.tweens.timeScale = 1;
         this.add.image(0, 0, this.mapKey).setOrigin(0).setDisplaySize(MAP_WIDTH, H);
+        // Wide phones show more than the 2:1 battlefield: cover the side margins
+        // with a wooden frame. Depth 55 sits above monsters and effects (so
+        // spawning enemies slide out from under it) and below the next-wave
+        // button (62) and the HUD (70).
+        if (!this.textures.exists('side_frame')) makeSideFrame(this);
+        this.add.image(FRAME_LIP, 0, 'side_frame').setOrigin(1, 0).setDepth(55);
+        this.add.image(MAP_WIDTH - FRAME_LIP, 0, 'side_frame').setOrigin(0).setFlipX(true).setDepth(55);
         const camera = this.cameras.main;
         camera.setBackgroundColor('#251d20').setScroll(0, 0);
         this.placeBar = null;
