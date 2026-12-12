@@ -6,9 +6,9 @@ import { recordVictory, save } from '../save.js';
 import { Button } from '../ui/Button.js?v=1';
 import { Panel } from '../ui/Panel.js?v=2';
 import { Phaser, H, fit, label } from '../ui/drawing.js';
-import { loadAnimations, registerAnimations } from '../battle/anims.js?v=4';
+import { loadAnimations, registerAnimations } from '../battle/anims.js?v=7';
 import { loadEnemies, loadImage, loadPanelArt, loadTowers, towerKey } from '../battle/art.js';
-import { Combat } from '../battle/combat.js?v=11';
+import { Combat } from '../battle/combat.js?v=12';
 import { requestedGold } from '../battle/debug.js';
 import { buildDust, makeFxTextures } from '../battle/effects.js?v=6';
 import { createGrid, depth } from '../battle/grid.js?v=2';
@@ -80,7 +80,7 @@ export class Battle extends Phaser.Scene {
         }
         for (const key of ['soldier_idle', 'soldier_attack']) loadImage(this, key, 'units');
         loadImage(this, this.mapKey, 'maps', 'jpg');
-        if (!this.cache.json.exists(this.mapKey)) this.load.json(this.mapKey, 'src/data/maps/' + this.mapKey + '.json?v=4');
+        if (!this.cache.json.exists(this.mapKey)) this.load.json(this.mapKey, 'src/data/maps/' + this.mapKey + '.json?v=5');
         loadTowers(this);
         loadEnemies(this, this.waves.map(wave => wave.enemy));
         loadAnimations(this);

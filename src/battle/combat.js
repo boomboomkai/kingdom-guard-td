@@ -63,7 +63,8 @@ export class Combat {
             || sprite.originY !== (customPivot ? pivotY : 0.86)) {
             sprite.setOrigin(customPivot ? pivotX : 0.5, customPivot ? pivotY : 0.86);
         }
-        sprite.setScale(unit.width / (walkFrame?.width ?? sprite.width))
+        sprite.setScale(unit.width / (walkFrame?.width ?? sprite.width)
+                * (walkFrame ? sprite.anims.currentAnim?.bodyScale ?? 1 : 1))
             .setPosition(unit.x, unit.y - (stats.flying ? scene.grid.cell * 0.55 : 0)
                 + (sprite.anims.isPlaying ? 0 : Math.sin(scene.now * (blocked ? 13 : 9) + unit.x / 20) * 3))
             .setDepth(depth(unit.y)).setFlipX(!!unit.left);
