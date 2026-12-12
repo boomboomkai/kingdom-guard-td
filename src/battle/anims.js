@@ -27,6 +27,7 @@ export const ANIMATIONS = [
     ['boss_troll', 'attack', 16, 10, [0.336905, 0.845237], 1.33],
     ['boss_frostgiant', 'attack', 16, 9.1428571, [0.380952, 0.683804], 1.43],
     ['boss_demon', 'attack', 16, 10, [0.442857, 0.839133], 1.41],
+    ['bat', 'attack', 16, 16, [0.55, 1.01644]],
 ];
 
 const keys = (type, action, count) =>

@@ -1,4 +1,4 @@
-import { Battle } from './scenes/Battle.js?v=36';
+import { Battle } from './scenes/Battle.js?v=37';
 import { WorldMap } from './scenes/WorldMap.js?v=4';
 import { audioMuted, unlockAudio } from './audio.js?v=1';
 import { Phaser, W, H } from './ui/drawing.js';

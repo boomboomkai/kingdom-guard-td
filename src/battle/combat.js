@@ -206,7 +206,11 @@ export class Combat {
                 this.remove(unit, false);
                 if (scene.finished) return;
             } else {
-                this.draw(unit, !!unit.blocker);
+                // Flyers are never blocked; they play their attack as a cosmetic
+                // swoop while passing over a soldier.
+                const swoop = unit.stats.flying && soldiers.some(item => item.hp > 0 && !item.walk
+                    && distance(item, unit) <= scene.grid.cell * 0.9 * UNIT_SCALE);
+                this.draw(unit, !!unit.blocker || swoop);
             }
         }
         for (const tower of scene.towers.values()) this.attack(tower);
